@@ -1,0 +1,45 @@
+# Generated files and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.ipynb_checkpoints/
+
+# Local data, trained weights, and run outputs
+data/
+dataset/
+datasets/
+runs/
+checkpoints/
+results/
+logs/
+*.pt
+*.pth
+*.ckpt
+*.npy
+*.npz
+*.csv
+*.parquet
+*.h5
+*.hdf5
+*.log
+
+# Research-only material
+ablations/
+experiments/
+sweeps/
+benchmarks/
+case_studies/
+
+# Credentials and private keys
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+credentials*
