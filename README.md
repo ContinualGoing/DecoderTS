@@ -122,4 +122,4 @@ If you use DecoderTS in your research, please cite:
 
 ## License and acknowledgments
 
-The code is released under the [MIT License](LICENSE). Reversible instance normalization is adapted from [RevIN](https://github.com/ts-kim/RevIN), and moving-average decomposition follows [Autoformer](https://github.com/thuml/Autoformer). Their copyright and license notices are retained in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The code is released under the [MIT License](LICENSE). Reversible instance normalization is adapted from [RevIN](https://github.com/ts-kim/RevIN), and moving-average decomposition follows [Autoformer](https://github.com/thuml/Autoformer).
