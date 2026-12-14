@@ -13,11 +13,14 @@ Thumbs.db
 
 # Local data, trained weights, and run outputs
 data/
-dataset/
+dataset/*
+!dataset/.gitkeep
 datasets/
 runs/
 checkpoints/
 results/
+test_results/
+result.txt
 logs/
 *.pt
 *.pth

@@ -2,8 +2,9 @@
 
 ## RevIN
 
-The `RevIN` component in `decoderts/components.py` is adapted from
-https://github.com/ts-kim/RevIN. The upstream license is reproduced below.
+The `RevIN` components in `models/DecoderTS.py` and `layers/revin.py` are
+adapted from https://github.com/ts-kim/RevIN. The upstream license is
+reproduced below.
 
 MIT License
 
@@ -29,9 +30,10 @@ SOFTWARE.
 
 ## Moving-average decomposition
 
-The `MovingAvg` and `SeriesDecomp` components follow the decomposition
-implementation in https://github.com/thuml/Autoformer. The upstream license
-is reproduced below.
+The `MovingAvg` and `SeriesDecomp` components in `models/DecoderTS.py` and
+`layers/decomp.py` follow the decomposition implementation in
+https://github.com/thuml/Autoformer. The upstream license is reproduced
+below.
 
 MIT License
 

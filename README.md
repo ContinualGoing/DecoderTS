@@ -4,9 +4,9 @@ PyTorch implementation of **Beyond Linear Decoders: Dynamic Expert-Coupled Optim
 
 **Binwu Wang, Zhipeng Liu, Zhengyang Zhou, Pengkun Wang, Yang Wang**
 
-DecoderTS combines a latent time-series encoder with three complementary forecasting experts: a linear trend expert, a convolutional local expert, and an MLP global expert. A Sinkhorn optimal-transport router combines their predictions, followed by cross-variable refinement and reversible normalization.
+DecoderTS normalizes each input window with RevIN and decomposes it with a moving-average trend/seasonal split. A latent time-series encoder with cross-variable mixing and phase/hour embeddings produces the representation that conditions three complementary forecasting experts: a linear trend expert, a convolutional local expert, and an MLP global expert. A Sinkhorn optimal-transport router combines the expert predictions with learned, capacity-balanced weights.
 
-This repository contains the complete model and a single-run training, evaluation, and inference pipeline. Research-only variants, parameter-search scripts, case studies, comparison models, datasets, and generated experiment artifacts are not distributed.
+This repository contains the complete model with its training and testing pipeline. Datasets, pretrained weights, and generated experiment artifacts are not distributed.
 
 ## Installation
 
@@ -20,11 +20,11 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-For GPU execution, install the appropriate PyTorch build for your platform from the [official PyTorch installation instructions](https://pytorch.org/get-started/locally/). CPU execution is supported with `--device cpu`.
+For GPU execution, install the appropriate PyTorch build for your platform from the [official PyTorch installation instructions](https://pytorch.org/get-started/locally/). CUDA is used automatically when available; pass `--use_gpu 0` to force CPU execution.
 
-## Data format
+## Data preparation
 
-Prepare a CSV containing a `date` column and one or more numeric feature columns:
+Place CSV files in `./dataset/`. Each CSV contains a `date` column followed by one or more numeric feature columns:
 
 ```csv
 date,variable_1,variable_2
@@ -33,85 +33,61 @@ date,variable_1,variable_2
 2020-01-01 02:00:00,1.1,3.5
 ```
 
-The small snippet illustrates the format; training requires enough rows for the input window, forecast horizon, and chronological splits. Timestamps must be unique and increasing. Numeric features must not contain missing or infinite values. Use `--date-column` for another timestamp column name and `--columns name1 name2` to select features. The model forecasts all selected variables. Convert array-format datasets to this timestamped CSV format before using the command-line pipeline.
+The `--data` argument selects the dataset loader: `ETTh1`, `ETTh2`, `ETTm1`, `ETTm2`, `Weather`, `Solar`, `PEMS`, `GLA`, or `custom`. ETT datasets use the conventional first 12/4/4-month train/validation/test split; `custom` uses a chronological 70%/10%/20% split. Standardization statistics are fitted on the training split only. `--features` selects the forecasting task (`M`: multivariate to multivariate, `S`: univariate to univariate, `MS`: multivariate to univariate), and `--target` names the target column for `S`/`MS`. Set `--enc_in` to the number of input variables.
 
-The default `custom` split uses 70% for training, 10% for validation, and 20% for testing. `--train-ratio` and `--test-ratio` change these proportions. The `etth` and `ettm` options use the conventional first 12/4/4 months, treating each month as 30 days and using hourly/15-minute sampling respectively. Standardization statistics are fitted only on the training portion and saved in the checkpoint. Validation and test windows can use preceding history, but every forecast target stays within its own split.
+## Training
 
-## Train
-
-Run one complete model on your CSV:
+Train and test DecoderTS on ETTh1 with a 96-step input window and a 96-step forecast horizon:
 
 ```bash
-python train.py --data dataset/my_series.csv --seq-len 96 --pred-len 12 --batch-size 128 --output runs/my_series
+python run.py --is_training 1 --model_id ETTh1_96_96 --model DecoderTS --data ETTh1 --root_path ./dataset --data_path ETTh1.csv --features M --seq_len 96 --label_len 48 --pred_len 96 --enc_in 7 --train_epochs 50
 ```
 
-For hourly ETT data:
+Training runs the configuration defined by `search_space` in `run.py`. As released it contains a single combination (learning rate 0.01, batch size 128, `e_layers` 2, `d_model` 128, dropout 0.1, `lradj` type3); extend the lists in `search_space` to sweep hyperparameters, and the best combination by test MSE is reported at the end. Optimization uses AdamW with an MAE objective plus a small router balance term, and early stopping (`--patience`, default 5) selects the checkpoint by validation MAE.
+
+Each run writes:
+
+- `checkpoints/<setting>/checkpoint.pth`: best model weights.
+- `checkpoints/<setting>/metrics_log.csv`: per-epoch training, validation, and test losses.
+- `result.txt`: one summary entry per run with the setting and test MSE/MAE.
+
+If data loading fails on your platform, retry with `--num_workers 0`.
+
+## Testing a trained model
+
+Re-run with `--is_training 0` and the same arguments used for training, so the checkpoint path matches:
 
 ```bash
-python train.py --data dataset/ETTh1.csv --split etth --seq-len 96 --pred-len 96 --output runs/etth1
+python run.py --is_training 0 --model_id ETTh1_96_96 --model DecoderTS --data ETTh1 --root_path ./dataset --data_path ETTh1.csv --features M --seq_len 96 --label_len 48 --pred_len 96 --enc_in 7
 ```
 
-The output directory must be new or empty. Each invocation trains a single model. Standard settings such as learning rate, window length, model width, and batch size can be supplied as scalar command-line arguments; `python train.py --help` lists them.
+This loads `checkpoints/<setting>/checkpoint.pth`, evaluates the test split, and appends the metrics to `result.txt`.
 
-Training uses AdamW, the arctangent-weighted MAE objective, and the original `type3` learning-rate schedule: the initial rate is used for epochs 1--4, followed by a factor of 0.9 per epoch. Early stopping selects checkpoints using validation weighted MAE. The held-out test split is evaluated once after checkpoint selection. Training drops incomplete batches; validation and test evaluation retain every window. Reduce the batch size if the training split contains fewer windows than one batch.
-
-Each run saves the following local files, which are excluded from Git:
-
-- `checkpoint.pt`: best model weights, model configuration, feature order, scaling statistics, and split boundaries.
-- `config.json`: the single-run command-line settings.
-- `history.jsonl`: training and validation history.
-- `metrics.json`: final test MSE, MAE, and weighted MAE in training-standardized units.
-
-The supplied defaults are an executable starting configuration taken from the complete model implementation. They are not a claim of one universal configuration reproducing every dataset in the paper. No pretrained weights or paper-result tables are included.
-
-## Evaluate a saved model
-
-```bash
-python evaluate.py --checkpoint runs/my_series/checkpoint.pt --data dataset/my_series.csv
-```
-
-Evaluation reuses the saved split, scaling statistics, feature order, and batch size. The CSV must match the training file; its hash is checked to prevent evaluating a different split by accident.
-
-## Forecast future values
-
-Supply a history CSV containing at least `seq_len` observations and the same feature names as the training data:
-
-```bash
-python predict.py --checkpoint runs/my_series/checkpoint.pt --data dataset/latest_history.csv --freq 10min --output runs/forecast.csv
-```
-
-The latest input window is used to forecast the next `pred_len` timestamps. The saved training scaler is reused, and the output CSV contains predictions in the original data units. `--freq` accepts pandas frequency strings, for example `10min`, `15min`, `h`, or `D`; omit it to infer a regular interval from the history. The first forecast timestamp provides the hour-of-day embedding index.
-
-## Use the model directly
-
-```python
-import torch
-from decoderts import DecoderTS, ModelConfig
-
-config = ModelConfig(seq_len=96, pred_len=12, enc_in=7)
-model = DecoderTS(config).eval()
-history = torch.randn(2, 96, 7)      # [batch, input length, variables]
-forecast_hour = torch.tensor([8, 9]) # hour at the first forecast timestamp
-with torch.no_grad():
-    forecast = model(history, forecast_hour)
-print(forecast.shape)               # torch.Size([2, 12, 7])
-```
-
-This example demonstrates the tensor interface with random weights; meaningful forecasts require training. Tensor inputs and the model must be on the same device. When loading a trained model, reuse its saved scaler and feature order, as `predict.py` does.
-
-The released architecture always uses all three experts and OT routing. The router solves a transport problem over the flattened batch-variable dimension, with uniform expert-capacity targets. Finite Sinkhorn iterations are followed by per-token normalization; exact expert marginal equality is not guaranteed after this step. Consequently, batch composition can affect predictions. Keep batching fixed when comparing evaluations; future forecasting in `predict.py` uses a single history window.
+The released defaults are an executable starting configuration, not a claim of one universal configuration reproducing every dataset in the paper.
 
 ## Repository layout
 
-```text
-decoderts/
-  components.py   normalization, decomposition, encoder, and three experts
-  model.py        complete DecoderTS model and OT router
-  data.py         CSV loading, chronological windows, and scaling
-  runtime.py      loss, checkpoint loading, and evaluation utilities
-train.py          one training run with validation-based checkpoint selection
-evaluate.py       evaluate a saved checkpoint
-predict.py        forecast the next horizon
+```
+models/
+  DecoderTS.py     complete DecoderTS model: encoder, experts, OT router
+layers/
+  decomp.py        moving-average decomposition
+  ema.py, dema.py  exponential moving-average variants
+  revin.py         reversible instance normalization
+data_provider/
+  data_loader.py   dataset classes and window sampling
+  data_factory.py  dataset registry and DataLoader construction
+exp/
+  exp_basic.py     experiment base: device and model construction
+  exp_main.py      training, validation, and testing loop
+utils/
+  metrics.py       MSE/MAE and related metrics
+  tools.py         early stopping, learning-rate schedules, plotting
+  timefeatures.py  calendar time features
+  polynomial.py    polynomial basis utilities
+run.py             command-line entry point
+dataset/           place CSV data files here
+scripts/           experiment scripts
 requirements.txt
 ```
 
