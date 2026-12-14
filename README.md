@@ -2,12 +2,6 @@
 
 PyTorch implementation of **Beyond Linear Decoders: Dynamic Expert-Coupled Optimal Decoding for Time Series Forecasting**.
 
-**Binwu Wang, Zhipeng Liu, Zhengyang Zhou, Pengkun Wang, Yang Wang**
-
-DecoderTS normalizes each input window with RevIN and decomposes it with a moving-average trend/seasonal split. A latent time-series encoder with cross-variable mixing and phase/hour embeddings produces the representation that conditions three complementary forecasting experts: a linear trend expert, a convolutional local expert, and an MLP global expert. A Sinkhorn optimal-transport router combines the expert predictions with learned, capacity-balanced weights.
-
-This repository contains the complete model with its training and testing pipeline. Datasets, pretrained weights, and generated experiment artifacts are not distributed.
-
 ## Installation
 
 Use Python 3.10 or newer in a virtual environment:
